@@ -53,6 +53,17 @@ def init_db():
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
 
+        CREATE TABLE IF NOT EXISTS communication_expenses (
+            client_id INTEGER NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+            day TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            numbers_cents INTEGER NOT NULL,
+            sms_cents INTEGER NOT NULL,
+            dlc_cents INTEGER NOT NULL,
+            total_cents INTEGER NOT NULL,
+            PRIMARY KEY (client_id, day)
+        );
+
         CREATE TABLE IF NOT EXISTS notes (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             client_id INTEGER NOT NULL,
