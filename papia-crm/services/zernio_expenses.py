@@ -12,6 +12,7 @@ from database import get_db
 
 MIAMI = ZoneInfo('America/New_York')
 API_URL = 'https://zernio.com/api/v1/usage'
+TOPUPS_URL = 'https://zernio.com/api/v1/balance/top-ups'
 
 
 def is_yeras(client):
@@ -28,6 +29,11 @@ def latest_snapshot(client):
             'SELECT * FROM communication_expenses WHERE client_id = ? ORDER BY day DESC LIMIT 1',
             (client['id'],),
         ).fetchone()
+        topups = db.execute(
+            """SELECT amount_cents, succeeded_at FROM communication_topups
+               WHERE client_id = ? ORDER BY succeeded_at DESC, topup_id DESC LIMIT 5""",
+            (client['id'],),
+        ).fetchall()
     if snapshot is None:
         return None
 
@@ -35,6 +41,14 @@ def latest_snapshot(client):
     updated = datetime.fromisoformat(result['updated_at']).astimezone(MIAMI)
     result['updated_label'] = updated.strftime('%d/%m/%Y %I:%M %p')
     result['stale'] = datetime.now(timezone.utc) - updated > timedelta(hours=26)
+    result['topups'] = [
+        {
+            'amount_cents': topup['amount_cents'],
+            'date_label': datetime.fromisoformat(topup['succeeded_at']).astimezone(MIAMI)
+            .strftime('%d/%m/%Y %I:%M %p'),
+        }
+        for topup in topups
+    ]
     return result
 
 
@@ -97,3 +111,37 @@ def sync_yeras():
                 """,
                 (client['id'], day.isoformat(), updated.isoformat(), *totals),
             )
+
+        topups = fetch_topups(api_key)
+        with db:
+            db.executemany(
+                """
+                INSERT INTO communication_topups (client_id, topup_id, succeeded_at, amount_cents)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(client_id, topup_id) DO NOTHING
+                """,
+                [(client['id'], *topup) for topup in topups],
+            )
+
+
+def fetch_topups(api_key):
+    response = requests.get(
+        TOPUPS_URL,
+        headers={'Authorization': f'Bearer {api_key}'},
+        params={'limit': 50},
+        timeout=20,
+        allow_redirects=False,
+    )
+    if response.status_code != 200:
+        raise RuntimeError(f'Zernio devolvió HTTP {response.status_code} al consultar las recargas.')
+
+    topups = []
+    for topup in response.json()['topups']:
+        if topup.get('purpose') != 'balance' or not topup.get('succeededAt'):
+            continue
+        credited_cents = topup['netCents']
+        if type(credited_cents) is not int or credited_cents <= 0:
+            raise ValueError('Zernio devolvió un importe de recarga inválido.')
+        succeeded_at = datetime.fromisoformat(topup['succeededAt'].replace('Z', '+00:00'))
+        topups.append((topup['id'], succeeded_at.astimezone(timezone.utc).isoformat(), credited_cents))
+    return topups

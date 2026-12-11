@@ -64,6 +64,14 @@ def init_db():
             PRIMARY KEY (client_id, day)
         );
 
+        CREATE TABLE IF NOT EXISTS communication_topups (
+            client_id INTEGER NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+            topup_id TEXT NOT NULL,
+            succeeded_at TEXT NOT NULL,
+            amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+            PRIMARY KEY (client_id, topup_id)
+        );
+
         CREATE TABLE IF NOT EXISTS notes (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             client_id INTEGER NOT NULL,
