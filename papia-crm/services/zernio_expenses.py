@@ -39,13 +39,13 @@ def latest_snapshot(client):
 
     result = dict(snapshot)
     updated = datetime.fromisoformat(result['updated_at']).astimezone(MIAMI)
-    result['updated_label'] = updated.strftime('%d/%m/%Y %I:%M %p')
+    result['updated_label'] = updated.strftime('%m/%d/%Y %I:%M %p')
     result['stale'] = datetime.now(timezone.utc) - updated > timedelta(hours=26)
     result['topups'] = [
         {
             'amount_cents': topup['amount_cents'],
             'date_label': datetime.fromisoformat(topup['succeeded_at']).astimezone(MIAMI)
-            .strftime('%d/%m/%Y %I:%M %p'),
+            .strftime('%m/%d/%Y %I:%M %p'),
         }
         for topup in topups
     ]
