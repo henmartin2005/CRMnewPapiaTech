@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, g
+from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, g, session
 from models.client import (
     get_all_clients, get_client, create_client, update_client,
     delete_client, get_client_notes, add_note, get_client_followups,
@@ -9,6 +9,7 @@ from models.client import (
 )
 
 from database import get_db
+from services.zernio_expenses import is_yeras, latest_snapshot
 
 import mimetypes
 import os
@@ -109,6 +110,9 @@ def detail(client_id):
 
     return render_template(
         'clients/detail.html',
+        show_communication_expenses=is_yeras(client),
+        communication_expenses=latest_snapshot(client)
+        if session.get('user_role') in ('admin', 'superadmin') else None,
         client=client,
         notes=notes,
         followups=followups,
