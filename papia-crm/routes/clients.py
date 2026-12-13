@@ -9,7 +9,7 @@ from models.client import (
 )
 
 from database import get_db
-from services.zernio_expenses import is_yeras, latest_snapshot
+from services.zernio_expenses import has_expenses, latest_snapshot
 
 import mimetypes
 import os
@@ -110,7 +110,7 @@ def detail(client_id):
 
     return render_template(
         'clients/detail.html',
-        show_communication_expenses=is_yeras(client),
+        show_communication_expenses=has_expenses(client),
         communication_expenses=latest_snapshot(client)
         if session.get('user_role') in ('admin', 'superadmin') else None,
         client=client,

@@ -1,8 +1,7 @@
-"""Read-only reporting for a Zernio billing account dedicated to one CRM client."""
+"""Read-only reporting for a Zernio billing account dedicated to each CRM client."""
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
-import os
 import re
 from zoneinfo import ZoneInfo
 
@@ -15,13 +14,22 @@ API_URL = 'https://zernio.com/api/v1/usage'
 TOPUPS_URL = 'https://zernio.com/api/v1/balance/top-ups'
 
 
-def is_yeras(client):
+BILLING_CLIENTS = {
+    69: ('Yera’s Services', r"\byera(?:['’]s|s)?\b", 'YERAS_ZERNIO_BILLING_API_KEY'),
+    32: ('Lucas Grooming', r'\blucas\s+(?:(?:mobile|pet)\s+)*grooming\b', 'LUCAS_ZERNIO_BILLING_API_KEY'),
+}
+
+
+def has_expenses(client):
+    configuration = BILLING_CLIENTS.get(client['id'])
+    if configuration is None:
+        return False
     name = ' '.join(client[field] or '' for field in ('company', 'first_name', 'last_name'))
-    return client['id'] == 69 and bool(re.search(r"\byera(?:['’]s|s)?\b", name, re.I))
+    return bool(re.search(configuration[1], name, re.I))
 
 
 def latest_snapshot(client):
-    if not is_yeras(client):
+    if not has_expenses(client):
         return None
 
     with closing(get_db()) as db:
@@ -82,17 +90,15 @@ def fetch_totals(api_key, day):
     return numbers, sms, dlc, total
 
 
-def sync_yeras():
-    api_key = os.environ['YERAS_ZERNIO_BILLING_API_KEY'].strip()
-    if not api_key:
-        raise RuntimeError('Falta la clave de facturación de Yera’s.')
+def sync_client(client_id, api_key):
+    label, _, _ = BILLING_CLIENTS[client_id]
     updated = datetime.now(timezone.utc)
     day = updated.astimezone(MIAMI).date()
 
     with closing(get_db()) as db:
-        client = db.execute('SELECT * FROM clients WHERE id = 69').fetchone()
-        if client is None or not is_yeras(client):
-            raise RuntimeError('La ficha 69 no corresponde a Yera’s Services.')
+        client = db.execute('SELECT * FROM clients WHERE id = ?', (client_id,)).fetchone()
+        if client is None or not has_expenses(client):
+            raise RuntimeError(f'La ficha {client_id} no corresponde a {label}.')
 
         totals = fetch_totals(api_key, day)
         with db:
