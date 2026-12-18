@@ -37,8 +37,10 @@ from routes.internal_chat import internal_chat_bp
 from routes.mobile_api import mobile_api_bp
 from routes.videos import videos_bp
 from routes.demos import demos_bp, demos_api_bp
+from routes.prospectos import prospectos_bp, pending_count as prospectos_pending_count
 from migrate_videos import migrate as migrate_videos
 from migrate_demos import migrate as migrate_demos
+from migrate_prospectos import migrate as migrate_prospectos
 
 app = Flask(__name__)
 app.secret_key = os.environ.get('SECRET_KEY', 'papia-crm-dev-secret-2024')
@@ -70,9 +72,11 @@ app.register_blueprint(emails_bp)
 init_db()
 migrate_videos()
 migrate_demos()
+migrate_prospectos()
 app.register_blueprint(videos_bp)
 app.register_blueprint(demos_bp)
 app.register_blueprint(demos_api_bp)
+app.register_blueprint(prospectos_bp)
 app.register_blueprint(clients_bp)
 app.register_blueprint(payment_schedule_bp)
 app.register_blueprint(pipeline_bp)
@@ -253,6 +257,14 @@ def localtime_filter(value, fmt='%I:%M %p'):
         return dt.astimezone(ZoneInfo('America/New_York')).strftime(fmt)
     except Exception:
         return str(value)[11:16] if len(str(value)) > 16 else str(value)
+
+
+@app.context_processor
+def inject_prospectos_badge():
+    # Badge del menú: prospectos de tus hojas que aún no marcas como enviados (solo admin).
+    if not session.get('logged_in') or session.get('user_role') not in ('admin', 'superadmin'):
+        return {'prospectos_pending': 0}
+    return {'prospectos_pending': prospectos_pending_count(g.org_id if hasattr(g, 'org_id') else 1)}
 
 
 @app.template_filter('localdatetime')

@@ -1,0 +1,161 @@
+{% extends 'base.html' %}
+{% block title %}Nuevos prospectos{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/prospectos.css') }}">{% endblock %}
+{% block content %}
+
+<div class="pg-header">
+  <div>
+    <h1 class="pg-title"><i class="bi bi-person-plus"></i> Nuevos prospectos</h1>
+    <p class="pg-sub">Tus hojas de Google Sheets "{{ prefix }}…" en una sola tabla. Marca a quién ya le escribiste y abre WhatsApp con el mensaje listo.</p>
+  </div>
+  <div class="pg-actions">
+    {% if connected %}
+    <button class="btn btn-ghost btn-sm" data-bs-toggle="modal" data-bs-target="#sheetsModal">
+      <i class="bi bi-file-earmark-spreadsheet"></i> Hojas ({{ sheets|length }})
+    </button>
+    <form method="post" action="{{ url_for('prospectos.sync_now') }}" class="d-inline">
+      <input type="hidden" name="csrf" value="{{ session.prospectos_csrf }}">
+      <input type="hidden" name="next" value="{{ request.full_path }}">
+      <button class="btn btn-primary btn-sm"><i class="bi bi-arrow-repeat"></i> Sincronizar</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+{% if not connected %}
+<section class="section-card pr-connect">
+  <i class="bi bi-file-earmark-spreadsheet"></i>
+  <div>
+    <strong>Conecta Google Sheets</strong>
+    <p class="pr-muted">Usa la misma cuenta de Google que ya tienes en Emails. Solo pide permiso para leer tus hojas; el CRM no cambia nada en ellas.</p>
+  </div>
+  <a class="btn btn-primary btn-sm" href="{{ url_for('prospectos.connect') }}">Conectar</a>
+</section>
+{% endif %}
+
+<div class="pr-stats">
+  <a class="pr-stat {% if estado == 'pendientes' %}active{% endif %}" href="{{ url_for('prospectos.index', estado='pendientes', nicho=nicho or None, zona=zona or None, hoja=hoja or None, q=q or None) }}"><span id="prPendientes">{{ counts.pendientes }}</span>Por escribir</a>
+  <a class="pr-stat pr-stat-ok {% if estado == 'enviados' %}active{% endif %}" href="{{ url_for('prospectos.index', estado='enviados', nicho=nicho or None, zona=zona or None, hoja=hoja or None, q=q or None) }}"><span id="prEnviados">{{ counts.enviados }}</span>Enviados</a>
+  <a class="pr-stat {% if estado == 'todos' %}active{% endif %}" href="{{ url_for('prospectos.index', estado='todos', nicho=nicho or None, zona=zona or None, hoja=hoja or None, q=q or None) }}"><span>{{ counts.todos }}</span>Todos</a>
+  <div class="pr-stat pr-stat-new"><span>{{ nuevos }}</span>Nuevos desde tu última visita</div>
+</div>
+
+<div class="section-card" style="padding:0;">
+  <form class="toolbar" method="get" action="{{ url_for('prospectos.index') }}" id="prFilters">
+    <input type="hidden" name="estado" value="{{ estado }}">
+    <div class="toolbar-left">
+      <div class="search-wrap">
+        <i class="bi bi-search"></i>
+        <input type="text" name="q" class="search-input" placeholder="Buscar negocio, teléfono o zona…" value="{{ q }}" autocomplete="off">
+      </div>
+      <select name="nicho" class="form-select form-select-sm pr-select" data-autosubmit>
+        <option value="">Todos los nichos</option>
+        {% for n in nichos %}<option value="{{ n }}" {% if n == nicho %}selected{% endif %}>{{ n }}</option>{% endfor %}
+      </select>
+      <select name="zona" class="form-select form-select-sm pr-select" data-autosubmit>
+        <option value="">Todas las zonas</option>
+        {% for z in zonas %}<option value="{{ z }}" {% if z == zona %}selected{% endif %}>{{ z }}</option>{% endfor %}
+      </select>
+      <select name="hoja" class="form-select form-select-sm pr-select" data-autosubmit>
+        <option value="">Todas las hojas</option>
+        {% for s in sheets if s.activa %}<option value="{{ s.sheet_id }}" {% if s.sheet_id == hoja %}selected{% endif %}>{{ s.titulo or s.sheet_id }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="toolbar-right">
+      {% if last_sync %}<span class="pr-muted" title="Última lectura de tus hojas">Leído {{ last_sync|localdatetime }}</span>{% endif %}
+      {% if nicho or zona or hoja or q %}<a class="btn btn-ghost btn-xs" href="{{ url_for('prospectos.index', estado=estado) }}"><i class="bi bi-x"></i> Quitar filtros</a>{% endif %}
+    </div>
+  </form>
+
+  <div class="pr-table-wrap">
+  <table class="crm-table pr-table">
+    <thead>
+      <tr>
+        <th class="pr-check" title="Enviado">✓</th>
+        <th>Negocio</th>
+        <th class="d-none d-md-table-cell">Nicho</th>
+        <th class="d-none d-sm-table-cell">Zona</th>
+        <th>WhatsApp</th>
+        <th class="d-none d-lg-table-cell">Sitio web</th>
+        <th class="d-none d-lg-table-cell">Ofrecer</th>
+        <th class="pr-msg-col">Mensaje para WhatsApp</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for r in rows %}
+      <tr class="{% if r.enviado %}is-sent{% endif %}" data-clave="{{ r.clave }}">
+        <td class="pr-check">
+          <input type="checkbox" class="form-check-input" data-sent {% if r.enviado %}checked{% endif %}
+                 {% if r.enviado_hoja %}disabled title="Marcado como enviado en la hoja"{% else %}title="Marcar como enviado"{% endif %}>
+        </td>
+        <td>
+          <strong>{{ r.negocio or '—' }}</strong>
+          {% if r.nuevo %}<span class="pr-new">Nuevo</span>{% endif %}
+          <div class="pr-muted d-md-none">{{ r.nicho }}</div>
+          <div class="pr-muted pr-sheet" title="{{ r.hoja_titulo }}">{{ r.hoja_titulo|replace(prefix, '')|trim(' -·') or r.hoja_titulo }}</div>
+        </td>
+        <td class="d-none d-md-table-cell">{% if r.nicho %}<span class="pr-tag">{{ r.nicho }}</span>{% endif %}</td>
+        <td class="d-none d-sm-table-cell">{{ r.zona }}</td>
+        <td class="pr-phone">
+          {{ r.whatsapp or '—' }}
+          {% if r.wa_verificado %}<div class="pr-muted">{{ r.wa_verificado }}</div>{% endif %}
+        </td>
+        <td class="d-none d-lg-table-cell pr-muted">{{ r.sitio_web }}</td>
+        <td class="d-none d-lg-table-cell">{{ r.ofrecer }}</td>
+        <td class="pr-msg-col"><div class="pr-msg" title="Clic para ver completo" tabindex="0">{{ r.mensaje }}</div></td>
+        <td class="pr-actions">
+          {% if r.mensaje %}<button type="button" class="btn btn-ghost btn-icon-xs" title="Copiar mensaje" data-copy="{{ r.mensaje }}"><i class="bi bi-clipboard"></i></button>{% endif %}
+          {% if r.wa_href %}<a class="btn btn-ghost btn-icon-xs" title="Abrir en WhatsApp con el mensaje" href="{{ r.wa_href }}" target="_blank" rel="noopener"><i class="bi bi-whatsapp" style="color:#25D366;"></i></a>{% endif %}
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="9"><div class="empty"><i class="bi bi-person-plus"></i>
+        <p>{% if not connected %}Conecta Google Sheets para ver tus prospectos.{% elif not sheets %}No encontré hojas que empiecen con "{{ prefix }}". Agrega una en <strong>Hojas</strong>.{% else %}No hay prospectos para este filtro.{% endif %}</p>
+      </div></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<!-- Modal: hojas conectadas -->
+<div class="modal fade" id="sheetsModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Hojas de prospectos</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <p class="pr-muted">Las hojas cuyo nombre empieza con "{{ prefix }}" se agregan solas, incluida la de cada lunes. También puedes pegar el enlace de cualquier otra hoja con las mismas columnas.</p>
+        <form method="post" action="{{ url_for('prospectos.add_sheet') }}" class="pr-add">
+          <input type="hidden" name="csrf" value="{{ session.prospectos_csrf }}">
+          <input type="url" name="enlace" class="form-control form-control-sm" placeholder="https://docs.google.com/spreadsheets/d/…" required>
+          <button class="btn btn-primary btn-sm">Agregar</button>
+        </form>
+        <ul class="pr-sheets">
+          {% for s in sheets %}
+          <li class="{% if not s.activa %}is-off{% endif %}">
+            <div>
+              <a href="https://docs.google.com/spreadsheets/d/{{ s.sheet_id }}/edit" target="_blank" rel="noopener"><strong>{{ s.titulo or s.sheet_id }}</strong></a>
+              <div class="pr-muted">{{ s.filas }} filas · {{ 'automática' if s.origen == 'auto' else 'agregada a mano' }}{% if s.ultima_sync %} · leída {{ s.ultima_sync|localdatetime }}{% endif %}{% if not s.activa %} · pausada{% endif %}</div>
+              {% if s.error %}<div class="pr-error">{{ s.error }}</div>{% endif %}
+            </div>
+            <form method="post" action="{{ url_for('prospectos.toggle_sheet', sheet_pk=s.id) }}">
+              <input type="hidden" name="csrf" value="{{ session.prospectos_csrf }}">
+              <button class="btn btn-ghost btn-xs">{{ 'Pausar' if s.activa else 'Reactivar' }}</button>
+            </form>
+          </li>
+          {% else %}
+          <li class="pr-muted">Todavía no hay hojas.</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="prConfig" data-csrf="{{ session.prospectos_csrf }}" data-url="{{ url_for('prospectos.toggle_sent') }}" hidden></div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/prospectos.js') }}"></script>{% endblock %}

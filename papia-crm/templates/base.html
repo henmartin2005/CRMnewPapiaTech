@@ -128,6 +128,13 @@
     </a></li>
     {% endif %}
 
+    {% if is_admin %}
+    <li><a href="{{ url_for('prospectos.index') }}" class="sb-link {% if request.blueprint == 'prospectos' %}active{% endif %}">
+      <i class="bi bi-person-plus" aria-hidden="true"></i><span class="sb-label">Nuevos prospectos</span>
+      <span class="sb-wa-badge" data-prospectos-badge {% if not prospectos_pending %}hidden{% endif %}>{{ prospectos_pending or 0 }}</span>
+    </a></li>
+    {% endif %}
+
     {% if 'chat' in enabled_modules %}
     <li>
       <a href="{{ url_for('internal_chat.index') }}"
